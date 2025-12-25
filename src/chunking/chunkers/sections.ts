@@ -1,3 +1,8 @@
+/**
+ * Handles chunking for structured documents like company snapshots and quotes.
+ These documents tend to have clear sections with headings (like "Overview", "Financials", etc.). We respect those natural boundaries by keeping sections together whenever possible, only breaking them up if they're still too large. If the document doesn't have clear sections, we fall back to treating paragraphs as the logical units instead.
+ */
+
 import { MemoryEventRow } from "../../types/memory";
 import { ChunkPolicy } from "../../config/chunking";
 import { TokenCounter } from "../tokenization/tokenizer";

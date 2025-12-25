@@ -1,3 +1,7 @@
+/**
+Phone calls often have a summary section and a full transcript. We try to keep the summary as its own chunk (since it's usually concise and valuable), then break the transcript into overlapping windows to preserve context across conversation turns. If the content is small enough, we return it as-is.
+ */
+
 import { MemoryEventRow } from "../../types/memory";
 import { ChunkPolicy } from "../../config/chunking";
 import { TokenCounter } from "../tokenization/tokenizer";

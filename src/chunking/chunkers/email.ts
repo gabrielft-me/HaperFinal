@@ -1,3 +1,8 @@
+/**
+ Chunks email content into smaller pieces that fit within token limits.
+ We try to keep things readable by preserving paragraph boundaries whenever possible. If the email is small enough, we return it as-is. Otherwise, we break it into paragraphs first, and only if those paragraphs are still too big do we split them further by sentences or use a sliding window approach as a last resort.
+ */
+
 import { MemoryEventRow } from "../../types/memory";
 import { ChunkPolicy } from "../../config/chunking";
 import { TokenCounter } from "../tokenization/tokenizer";
