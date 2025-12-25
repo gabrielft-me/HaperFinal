@@ -1,0 +1,119 @@
+harper-memory/
+  wrangler.toml
+  package.json
+  tsconfig.json
+  .dev.vars.example
+  .gitignore
+  README.md
+
+  /migrations/
+    001_create_memory_events.sql
+    002_create_memory_chunks.sql
+    003_create_worker_checkpoints.sql
+
+  /src/
+    index.ts                      # Hono entry (routes + bindings)
+    env.ts                        # Env schema + helpers (PINECONE_*, DB_URL, etc.)
+    config/
+      constants.ts                # token sizes, overlap defaults, batch sizes
+      chunking.ts                 # per-event_type chunking policy map
+      logging.ts                  # log levels/format
+
+    /api/
+      routes.ts                   # mounts all routes
+      health.ts                   # /health
+      ingest.ts                   # /ingest/run, /ingest/status (admin)
+      search.ts                   # (future) retrieval endpoints
+      chat.ts                     # (future) chatbot endpoint
+
+    /db/
+      client.ts                   # postgres client (neon/serverless/pg)
+      queries/
+        checkpoints.ts            # get/set cursor
+        memoryEvents.ts           # upsert/select events
+        memoryChunks.ts           # upsert/select chunks
+      types.ts                    # DB row types
+
+    /canon/
+      mappers/
+        companies.ts              # row -> MemoryEventDraft
+        quotes.ts
+        emailLog.ts
+        phoneCalls.ts
+      normalize/
+        htmlToText.ts             # strip html
+        cleanText.ts              # whitespace, boilerplate removal
+        buildCanonicalText.ts     # standardized sections
+      hash.ts                     # content_hash builder
+
+    /chunking/
+      index.ts                    # choose chunker by event_type
+      chunkers/
+        companySnapshot.ts        # section-based
+        quote.ts                  # section-based
+        email.ts                  # paragraph + window overlap
+        phoneCall.ts              # summary chunk0 + window overlap
+      tokenization/
+        tokenizer.ts              # unified token counter (tiktoken/heuristic)
+        splitByParagraph.ts
+        slidingWindow.ts
+        splitBySections.ts
+      format/
+        prefix.ts                 # "Company=... | Type=... | ..."
+
+    /embeddings/
+      embedder.ts                 # interface
+      providers/
+        openai.ts                 # embeddings provider
+        local.ts                  # optional
+      batch.ts                    # batching + retries + backoff
+
+    /vectorstore/
+      pinecone/
+        client.ts                 # pinecone init
+        upsert.ts                 # upsert vectors
+        delete.ts                 # delete by ids/filter
+        ids.ts                    # deterministic pinecone_id builder
+        metadata.ts               # metadata shaping
+
+    /pipelines/
+      buildEvents.ts              # extract + canonize + upsert memory_events
+      buildChunks.ts              # chunking + upsert memory_chunks
+      indexVectors.ts             # embed + pinecone upsert
+      orchestrator.ts             # runs steps in order with guards
+
+    /workers/
+      scheduled.ts                # Cron trigger: backfill/incremental run
+      queueConsumer.ts            # Cloudflare Queue consumer (CDC/events)
+      manualRun.ts                # HTTP-triggered run (admin)
+
+    /extract/
+      sources/
+        companies.ts              # incremental fetch logic per table
+        quotes.ts
+        emailLog.ts
+        phoneCalls.ts
+      cursor.ts                   # cursor strategy helpers
+
+    /observability/
+      logger.ts                   # structured logs
+      metrics.ts                  # counters/timers (optional)
+      dlq.ts                      # dead-letter record writer
+
+    /types/
+      memory.ts                   # MemoryEventDraft, MemoryChunkDraft, enums
+      pipeline.ts                 # RunResult, StepResult
+      providers.ts                # embedding/vectorstore types
+
+    /utils/
+      time.ts
+      retry.ts
+      assert.ts
+
+  /tests/
+    chunking/
+      email.test.ts
+      phoneCall.test.ts
+    canon/
+      quotes.test.ts
+      companies.test.ts

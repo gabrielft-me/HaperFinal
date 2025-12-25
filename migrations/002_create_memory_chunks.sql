@@ -1,0 +1,2 @@
+-- Placeholder para Chunking (Futuro)
+-- CREATE TABLE IF NOT EXISTS public.memory_chunks (...);
