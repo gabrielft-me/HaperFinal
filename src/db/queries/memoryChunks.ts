@@ -4,16 +4,15 @@ import { MemoryChunkDraft } from '../../types/memory';
 export async function upsertMemoryChunks(client: Client, chunks: MemoryChunkDraft[]) {
   if (chunks.length === 0) return;
 
-  // Parâmetros para cada chunk: event_id, chunk_index, chunk_text, chunk_hash, pinecone_id, model, dim
   const values: any[] = [];
   const placeholders: string[] = [];
   
-  // Configurações padrão (Podem ser movidas para config/constants no futuro)
-  const DEFAULT_MODEL = 'text-embedding-3-small';
-  const DEFAULT_DIM = 1536;
+  // Atualizado para o modelo Large
+  const DEFAULT_MODEL = 'text-embedding-3-large';
+  const DEFAULT_DIM = 3072; 
 
   chunks.forEach((ch, i) => {
-    const offset = i * 7; // Agora são 7 parâmetros
+    const offset = i * 7;
     placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7})`);
     values.push(
       ch.event_id, 
@@ -41,5 +40,3 @@ export async function upsertMemoryChunks(client: Client, chunks: MemoryChunkDraf
 
   await client.query(query, values);
 }
-
-

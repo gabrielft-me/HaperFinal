@@ -10200,8 +10200,8 @@ async function upsertMemoryChunks(client, chunks) {
   if (chunks.length === 0) return;
   const values = [];
   const placeholders = [];
-  const DEFAULT_MODEL = "text-embedding-3-small";
-  const DEFAULT_DIM = 1536;
+  const DEFAULT_MODEL = "text-embedding-3-large";
+  const DEFAULT_DIM = 3072;
   chunks.forEach((ch, i) => {
     const offset = i * 7;
     placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7})`);

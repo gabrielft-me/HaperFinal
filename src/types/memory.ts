@@ -42,8 +42,23 @@ export interface CanonicalEvent {
 }
 
 export type Bindings = {
+
   HYPERDRIVE?: { connectionString: string };
+
   DATABASE_URL?: string;
+
   WORKER_NAME?: string;
+
   BATCH_SIZE?: string;
+
+  
+
+  // APIs Externas
+
+  OPENAI_API_KEY?: string;
+
+  PINECONE_API_KEY?: string;
+
+  PINECONE_INDEX_HOST?: string; // O host do seu índice (ex: https://seu-index.pinecone.io)
+
 };
