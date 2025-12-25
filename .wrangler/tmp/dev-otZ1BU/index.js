@@ -7193,13 +7193,13 @@ var require_lib2 = __commonJS({
   }
 });
 
-// .wrangler/tmp/bundle-L7gABN/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-sWEIdo/middleware-loader.entry.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 
-// .wrangler/tmp/bundle-L7gABN/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-sWEIdo/middleware-insertion-facade.js
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
@@ -9500,19 +9500,28 @@ init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 async function getCheckpoint(client, workerName, sourceTable) {
   const res = await client.query(
-    `SELECT cursor_value_ts FROM worker_checkpoints WHERE worker_name = $1 AND source_table = $2`,
+    `SELECT cursor_value_ts, cursor_value_id FROM worker_checkpoints WHERE worker_name = $1 AND source_table = $2`,
     [workerName, sourceTable]
   );
-  return res.rows[0]?.cursor_value_ts || (/* @__PURE__ */ new Date(0)).toISOString();
+  if (res.rows.length === 0) {
+    return { ts: (/* @__PURE__ */ new Date(0)).toISOString(), id: "0" };
+  }
+  return {
+    ts: res.rows[0].cursor_value_ts ? new Date(res.rows[0].cursor_value_ts).toISOString() : (/* @__PURE__ */ new Date(0)).toISOString(),
+    id: res.rows[0].cursor_value_id ? String(res.rows[0].cursor_value_id) : "0"
+  };
 }
 __name(getCheckpoint, "getCheckpoint");
-async function setCheckpoint(client, workerName, sourceTable, cursorValue) {
+async function setCheckpoint(client, workerName, sourceTable, checkpoint) {
   await client.query(`
-    INSERT INTO worker_checkpoints (worker_name, source_table, cursor_value_ts, updated_at)
-    VALUES ($1, $2, $3, NOW())
+    INSERT INTO worker_checkpoints (worker_name, source_table, cursor_value_ts, cursor_value_id, updated_at)
+    VALUES ($1, $2, $3, $4, NOW())
     ON CONFLICT (worker_name, source_table)
-    DO UPDATE SET cursor_value_ts = EXCLUDED.cursor_value_ts, updated_at = NOW()
-  `, [workerName, sourceTable, cursorValue]);
+    DO UPDATE SET 
+      cursor_value_ts = EXCLUDED.cursor_value_ts, 
+      cursor_value_id = EXCLUDED.cursor_value_id,
+      updated_at = NOW()
+  `, [workerName, sourceTable, checkpoint.ts, checkpoint.id]);
 }
 __name(setCheckpoint, "setCheckpoint");
 
@@ -9561,31 +9570,38 @@ __name(upsertMemoryEvent, "upsertMemoryEvent");
 // src/extract/cursor.ts
 async function processSourceTable(client, workerName, source, batchSize) {
   console.log(`Processing ${source.tableName}...`);
-  const lastCursor = await getCheckpoint(client, workerName, source.tableName);
+  const cursor = await getCheckpoint(client, workerName, source.tableName);
   const query = `
     SELECT *, COALESCE(${source.cursorField}, created_at) as _cursor_val
     FROM ${source.realTableName}
-    WHERE COALESCE(${source.cursorField}, created_at) > $1
-    ORDER BY _cursor_val ASC
-    LIMIT $2
+    WHERE (
+      COALESCE(${source.cursorField}, created_at) > $1
+    ) OR (
+      COALESCE(${source.cursorField}, created_at) = $1 AND id > $2
+    )
+    ORDER BY COALESCE(${source.cursorField}, created_at) ASC, id ASC
+    LIMIT $3
   `;
-  const res = await client.query(query, [lastCursor, batchSize]);
+  const res = await client.query(query, [cursor.ts, cursor.id, batchSize]);
   if (res.rows.length === 0) {
     console.log(`No new rows for ${source.tableName}.`);
     return;
   }
-  let maxCursor = lastCursor;
+  let maxTs = cursor.ts;
+  let maxId = cursor.id;
   let processedCount = 0;
   for (const row of res.rows) {
     const event = source.mapper(row);
     const contentHash = await generateContentHash(event);
     await upsertMemoryEvent(client, event, contentHash);
-    const rowCursorDate = new Date(row._cursor_val).toISOString();
-    if (rowCursorDate > maxCursor) maxCursor = rowCursorDate;
+    const rowTs = new Date(row._cursor_val).toISOString();
+    const rowId = String(row.id);
+    maxTs = rowTs;
+    maxId = rowId;
     processedCount++;
   }
-  await setCheckpoint(client, workerName, source.tableName, maxCursor);
-  console.log(`Processed ${processedCount} rows for ${source.tableName}. New cursor: ${maxCursor}`);
+  await setCheckpoint(client, workerName, source.tableName, { ts: maxTs, id: maxId });
+  console.log(`Processed ${processedCount} rows for ${source.tableName}. New cursor: ${maxTs} / ID: ${maxId}`);
 }
 __name(processSourceTable, "processSourceTable");
 
@@ -9601,28 +9617,56 @@ init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 function mapCompany(row) {
-  const title2 = `Company: ${row.company_name || "Unknown"}`;
+  const title2 = `Company \u2014 ${row.company_name || "Unknown"}`;
+  const flag = /* @__PURE__ */ __name((key, label) => row[key] ? `[${label}]` : "", "flag");
+  const checked = /* @__PURE__ */ __name((val) => val ? "Yes" : "No", "checked");
   const textParts = [
-    `Name: ${row.company_name}`,
-    `Industry: ${row.company_industry} / ${row.company_sub_industry}`,
-    `Stage: ${row.company_stage_manual}`,
-    `Status: ${row.submissions_kanban_status}`,
-    `Context: ${row.customer_context}`,
-    `Notes: ${row.intake_notes}`
+    `Company: ${row.company_name}`,
+    // Status & Stage
+    `Stage: ${row.company_stage_manual || "-"} | Kanban: ${row.submissions_kanban_status || "-"}`,
+    // Pending Actions
+    `Pending: ${row.pending_action || "None"}`,
+    row.pending_actor_name ? `Actor: ${row.pending_actor_name}` : null,
+    row.pending_action_date_time ? `Due: ${new Date(row.pending_action_date_time).toISOString()}` : null,
+    // QA / QC / Checks
+    `QA Status: ${row.qa_status || "-"}`,
+    row.qa_notes || row.qa_assigned ? `QA Details: ${row.qa_assigned || ""} ${row.qa_notes || ""}`.trim() : null,
+    `Checks: QC=${checked(row.qc_checked)} | Sub=${checked(row.sub_checked)} | Pitched=${checked(row.pitched_checked)}`,
+    // Flags (só mostra se for true)
+    [
+      flag("dead_lead", "DEAD LEAD"),
+      flag("instant_quote", "INSTANT QUOTE"),
+      flag("renewal_active", "RENEWAL ACTIVE"),
+      flag("duplicate_main_id", "DUPLICATE")
+    ].filter(Boolean).join(" "),
+    // Context & Notes
+    row.intake_notes ? `Intake Notes:
+${row.intake_notes}` : null,
+    row.customer_context ? `Customer Context:
+${row.customer_context}` : null,
+    row.shabaiq_notes ? `Shabaiq Notes:
+${row.shabaiq_notes}` : null,
+    // Industry (mantido pois é útil)
+    `Industry: ${row.company_industry || "-"} / ${row.company_sub_industry || "-"}`
   ];
   return {
     source_table: "companies",
     source_pk: String(row.id),
     source_updated_at: row.updated_at ? new Date(row.updated_at) : null,
-    event_type: "company_update",
+    event_type: "company_snapshot",
+    // Ajustado conforme solicitado
     occurred_at: new Date(row.updated_at || row.created_at || /* @__PURE__ */ new Date()),
     title: title2,
     text_canonical: textParts.filter(Boolean).join("\n"),
+    // Remove linhas vazias/nulls
     company_id: String(row.id),
     metadata: {
       stage: row.company_stage_manual,
       kanban: row.submissions_kanban_status,
-      naics: row.company_naics_code
+      pending_action: row.pending_action,
+      qa_status: row.qa_status,
+      dead_lead: row.dead_lead,
+      renewal_active: row.renewal_active
     }
   };
 }
@@ -9774,18 +9818,6 @@ async function runCanonizerPipeline(env2) {
   }
 }
 __name(runCanonizerPipeline, "runCanonizerPipeline");
-
-// src/workers/manualRun.ts
-async function handleManualRun(c) {
-  try {
-    await runCanonizerPipeline(c.env);
-    return c.json({ status: "success", message: "Batch processing completed" });
-  } catch (e) {
-    console.error(e);
-    return c.json({ status: "error", error: e.message }, 500);
-  }
-}
-__name(handleManualRun, "handleManualRun");
 
 // src/chunking/index.ts
 init_modules_watch_stub();
@@ -10106,14 +10138,22 @@ async function chunkEvent(e, opts = {}) {
 }
 __name(chunkEvent, "chunkEvent");
 
-// src/index.ts
-var app = new Hono2();
-app.get("/health", (c) => c.text("OK"));
-app.get("/test/chunking", async (c) => {
+// src/workers/manualRun.ts
+async function handleManualRun(c) {
+  try {
+    await runCanonizerPipeline(c.env);
+    return c.json({ status: "success", message: "Batch processing completed" });
+  } catch (e) {
+    console.error(e);
+    return c.json({ status: "error", error: e.message }, 500);
+  }
+}
+__name(handleManualRun, "handleManualRun");
+async function handleChunkingTest(c) {
   const client = await getDbClient(c.env);
   const results = {};
   try {
-    const typesToTest = ["email", "phone_call", "quote_update", "company_update"];
+    const typesToTest = ["email", "phone_call", "quote_update", "company_update", "email_log", "phone_call_events"];
     for (const type of typesToTest) {
       const res = await client.query(`
         SELECT * FROM memory_events 
@@ -10131,12 +10171,9 @@ app.get("/test/chunking", async (c) => {
             index: ch.chunk_index,
             size: ch.chunk_text.length,
             preview: ch.chunk_text.slice(0, 150) + "...",
-            // Preview do começo
             full_text: ch.chunk_text
           }))
         };
-      } else {
-        results[type] = "No events found in DB";
       }
     }
     return c.json(results);
@@ -10145,13 +10182,117 @@ app.get("/test/chunking", async (c) => {
   } finally {
     await client.end();
   }
-});
+}
+__name(handleChunkingTest, "handleChunkingTest");
+
+// src/pipelines/buildChunks.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+
+// src/db/queries/memoryChunks.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function upsertMemoryChunks(client, chunks) {
+  if (chunks.length === 0) return;
+  const values = [];
+  const placeholders = [];
+  const DEFAULT_MODEL = "text-embedding-3-small";
+  const DEFAULT_DIM = 1536;
+  chunks.forEach((ch, i) => {
+    const offset = i * 7;
+    placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7})`);
+    values.push(
+      ch.event_id,
+      ch.chunk_index,
+      ch.chunk_text,
+      ch.chunk_hash,
+      ch.pinecone_id,
+      DEFAULT_MODEL,
+      DEFAULT_DIM
+    );
+  });
+  const query = `
+    INSERT INTO memory_chunks 
+      (event_id, chunk_index, chunk_text, chunk_hash, pinecone_id, embedding_model, embedding_dim)
+    VALUES ${placeholders.join(", ")}
+    ON CONFLICT (event_id, chunk_index)
+    DO UPDATE SET
+      chunk_text = EXCLUDED.chunk_text,
+      chunk_hash = EXCLUDED.chunk_hash,
+      pinecone_id = EXCLUDED.pinecone_id,
+      embedding_model = EXCLUDED.embedding_model,
+      embedding_dim = EXCLUDED.embedding_dim
+  `;
+  await client.query(query, values);
+}
+__name(upsertMemoryChunks, "upsertMemoryChunks");
+
+// src/pipelines/buildChunks.ts
+async function runChunkingPipeline(env2) {
+  const client = await getDbClient(env2);
+  const workerName = "chunker-v1";
+  const sourceTable = "memory_events";
+  const batchSize = parseInt(env2.BATCH_SIZE || "50");
+  try {
+    console.log(`Starting chunking pipeline...`);
+    const cursor = await getCheckpoint(client, workerName, sourceTable);
+    const query = `
+      SELECT * FROM memory_events
+      WHERE (updated_at > $1) OR (updated_at = $1 AND id > $2)
+      ORDER BY updated_at ASC, id ASC
+      LIMIT $3
+    `;
+    const res = await client.query(query, [cursor.ts, cursor.id, batchSize]);
+    if (res.rows.length === 0) {
+      console.log(`No new events to chunk.`);
+      return;
+    }
+    let maxTs = cursor.ts;
+    let maxId = cursor.id;
+    let processedCount = 0;
+    for (const row of res.rows) {
+      const event = row;
+      const drafts = await chunkEvent(event);
+      await upsertMemoryChunks(client, drafts);
+      maxTs = new Date(event.updated_at || /* @__PURE__ */ new Date()).toISOString();
+      maxId = String(event.id);
+      processedCount++;
+    }
+    await setCheckpoint(client, workerName, sourceTable, { ts: maxTs, id: maxId });
+    console.log(`Chunked ${processedCount} events. New cursor: ${maxTs} / ID: ${maxId}`);
+  } finally {
+    await client.end();
+  }
+}
+__name(runChunkingPipeline, "runChunkingPipeline");
+
+// src/index.ts
+var app = new Hono2();
+app.get("/health", (c) => c.text("OK"));
+app.get("/test/chunking", handleChunkingTest);
 app.post("/admin/run", handleManualRun);
+app.post("/admin/chunk", async (c) => {
+  try {
+    await runChunkingPipeline(c.env);
+    return c.json({ status: "success", message: "Chunking completed" });
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
 var src_default = {
   fetch: app.fetch,
-  // Cron Trigger
+  // O Cron roda tudo em sequência
   async scheduled(event, env2, ctx) {
-    ctx.waitUntil(runCanonizerPipeline(env2));
+    ctx.waitUntil((async () => {
+      console.log("Cron started: Canonizer");
+      await runCanonizerPipeline(env2);
+      console.log("Cron started: Chunker");
+      await runChunkingPipeline(env2);
+    })());
   }
 };
 
@@ -10204,7 +10345,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env2, _ctx, middlewareCtx
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// .wrangler/tmp/bundle-L7gABN/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-sWEIdo/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -10240,7 +10381,7 @@ function __facade_invoke__(request, env2, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// .wrangler/tmp/bundle-L7gABN/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-sWEIdo/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;

@@ -20,27 +20,33 @@ export async function processSourceTable(
 ) {
   console.log(`Processing ${source.tableName}...`);
 
-  // 1. Get Checkpoint
-  const lastCursor = await getCheckpoint(client, workerName, source.tableName);
+  // 1. Get Checkpoint (Composite: Time + ID)
+  const cursor = await getCheckpoint(client, workerName, source.tableName);
 
-  // 2. Fetch Batch
-  // We explicitly select the cursor value alias to ensure ordering consistency
+  // 2. Fetch Batch using Composite Cursor Logic
+  // (updated_at > last_ts) OR (updated_at = last_ts AND id > last_id)
   const query = `
     SELECT *, COALESCE(${source.cursorField}, created_at) as _cursor_val
     FROM ${source.realTableName}
-    WHERE COALESCE(${source.cursorField}, created_at) > $1
-    ORDER BY _cursor_val ASC
-    LIMIT $2
+    WHERE (
+      COALESCE(${source.cursorField}, created_at) > $1
+    ) OR (
+      COALESCE(${source.cursorField}, created_at) = $1 AND id > $2
+    )
+    ORDER BY COALESCE(${source.cursorField}, created_at) ASC, id ASC
+    LIMIT $3
   `;
 
-  const res = await client.query(query, [lastCursor, batchSize]);
+  // Note: We assume 'id' column exists in source table.
+  const res = await client.query(query, [cursor.ts, cursor.id, batchSize]);
 
   if (res.rows.length === 0) {
     console.log(`No new rows for ${source.tableName}.`);
     return;
   }
 
-  let maxCursor = lastCursor;
+  let maxTs = cursor.ts;
+  let maxId = cursor.id;
   let processedCount = 0;
 
   // 3. Process Batch
@@ -55,12 +61,16 @@ export async function processSourceTable(
     await upsertMemoryEvent(client, event, contentHash);
 
     // Update local cursor tracker
-    const rowCursorDate = new Date(row._cursor_val).toISOString();
-    if (rowCursorDate > maxCursor) maxCursor = rowCursorDate;
+    const rowTs = new Date(row._cursor_val).toISOString();
+    const rowId = String(row.id);
+    
+    // Sempre avançamos. Como estamos ordenados, o último do loop é o maior.
+    maxTs = rowTs;
+    maxId = rowId;
     processedCount++;
   }
 
   // 4. Save Checkpoint
-  await setCheckpoint(client, workerName, source.tableName, maxCursor);
-  console.log(`Processed ${processedCount} rows for ${source.tableName}. New cursor: ${maxCursor}`);
+  await setCheckpoint(client, workerName, source.tableName, { ts: maxTs, id: maxId });
+  console.log(`Processed ${processedCount} rows for ${source.tableName}. New cursor: ${maxTs} / ID: ${maxId}`);
 }
