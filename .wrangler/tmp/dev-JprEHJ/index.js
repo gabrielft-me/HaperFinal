@@ -7193,13 +7193,13 @@ var require_lib2 = __commonJS({
   }
 });
 
-// .wrangler/tmp/bundle-W0Bk5J/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-4kHehc/middleware-loader.entry.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 
-// .wrangler/tmp/bundle-W0Bk5J/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-4kHehc/middleware-insertion-facade.js
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
@@ -9403,6 +9403,96 @@ var Hono2 = class extends Hono {
   }
 };
 
+// node_modules/hono/dist/middleware/cors/index.js
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+var cors = /* @__PURE__ */ __name((options) => {
+  const defaults2 = {
+    origin: "*",
+    allowMethods: ["GET", "HEAD", "PUT", "POST", "DELETE", "PATCH"],
+    allowHeaders: [],
+    exposeHeaders: []
+  };
+  const opts = {
+    ...defaults2,
+    ...options
+  };
+  const findAllowOrigin = ((optsOrigin) => {
+    if (typeof optsOrigin === "string") {
+      if (optsOrigin === "*") {
+        return () => optsOrigin;
+      } else {
+        return (origin) => optsOrigin === origin ? origin : null;
+      }
+    } else if (typeof optsOrigin === "function") {
+      return optsOrigin;
+    } else {
+      return (origin) => optsOrigin.includes(origin) ? origin : null;
+    }
+  })(opts.origin);
+  const findAllowMethods = ((optsAllowMethods) => {
+    if (typeof optsAllowMethods === "function") {
+      return optsAllowMethods;
+    } else if (Array.isArray(optsAllowMethods)) {
+      return () => optsAllowMethods;
+    } else {
+      return () => [];
+    }
+  })(opts.allowMethods);
+  return /* @__PURE__ */ __name(async function cors2(c, next) {
+    function set(key, value) {
+      c.res.headers.set(key, value);
+    }
+    __name(set, "set");
+    const allowOrigin = await findAllowOrigin(c.req.header("origin") || "", c);
+    if (allowOrigin) {
+      set("Access-Control-Allow-Origin", allowOrigin);
+    }
+    if (opts.credentials) {
+      set("Access-Control-Allow-Credentials", "true");
+    }
+    if (opts.exposeHeaders?.length) {
+      set("Access-Control-Expose-Headers", opts.exposeHeaders.join(","));
+    }
+    if (c.req.method === "OPTIONS") {
+      if (opts.origin !== "*") {
+        set("Vary", "Origin");
+      }
+      if (opts.maxAge != null) {
+        set("Access-Control-Max-Age", opts.maxAge.toString());
+      }
+      const allowMethods = await findAllowMethods(c.req.header("origin") || "", c);
+      if (allowMethods.length) {
+        set("Access-Control-Allow-Methods", allowMethods.join(","));
+      }
+      let headers = opts.allowHeaders;
+      if (!headers?.length) {
+        const requestHeaders = c.req.header("Access-Control-Request-Headers");
+        if (requestHeaders) {
+          headers = requestHeaders.split(/\s*,\s*/);
+        }
+      }
+      if (headers?.length) {
+        set("Access-Control-Allow-Headers", headers.join(","));
+        c.res.headers.append("Vary", "Access-Control-Request-Headers");
+      }
+      c.res.headers.delete("Content-Length");
+      c.res.headers.delete("Content-Type");
+      return new Response(null, {
+        headers: c.res.headers,
+        status: 204,
+        statusText: "No Content"
+      });
+    }
+    await next();
+    if (opts.origin !== "*") {
+      c.header("Vary", "Origin", { append: true });
+    }
+  }, "cors2");
+}, "cors");
+
 // src/workers/manualRun.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
@@ -9517,13 +9607,35 @@ async function setCheckpoint(client, workerName, sourceTable, checkpoint) {
     INSERT INTO worker_checkpoints (worker_name, source_table, cursor_value_ts, cursor_value_id, updated_at)
     VALUES ($1, $2, $3, $4, NOW())
     ON CONFLICT (worker_name, source_table)
-    DO UPDATE SET 
-      cursor_value_ts = EXCLUDED.cursor_value_ts, 
+    DO UPDATE SET
+      cursor_value_ts = EXCLUDED.cursor_value_ts,
       cursor_value_id = EXCLUDED.cursor_value_id,
       updated_at = NOW()
   `, [workerName, sourceTable, checkpoint.ts, checkpoint.id]);
 }
 __name(setCheckpoint, "setCheckpoint");
+async function getCheckpointsByWorker(client, workerName) {
+  const result = await client.query(
+    `SELECT
+      worker_name,
+      source_table,
+      cursor_value_ts as cursor_ts,
+      cursor_value_id as cursor_id,
+      updated_at
+    FROM worker_checkpoints
+    WHERE worker_name = $1
+    ORDER BY source_table ASC`,
+    [workerName]
+  );
+  return result.rows.map((row) => ({
+    worker_name: row.worker_name,
+    source_table: row.source_table,
+    cursor_ts: row.cursor_ts,
+    cursor_id: String(row.cursor_id),
+    updated_at: row.updated_at
+  }));
+}
+__name(getCheckpointsByWorker, "getCheckpointsByWorker");
 
 // src/db/queries/memoryEvents.ts
 init_modules_watch_stub();
@@ -10399,9 +10511,175 @@ async function runIndexingPipeline(env2) {
 }
 __name(runIndexingPipeline, "runIndexingPipeline");
 
+// src/retrieval/index.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+
+// src/retrieval/candidates/vector.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+
+// src/vectorstore/pinecone/query.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function queryPinecone(vector, topK, filter, apiKey, host) {
+  const body = {
+    vector,
+    topK,
+    includeMetadata: true
+  };
+  if (filter && Object.keys(filter).length > 0) {
+    body.filter = filter;
+  }
+  const response = await fetch(`${host}/query`, {
+    method: "POST",
+    headers: {
+      "Api-Key": apiKey,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) {
+    const txt = await response.text();
+    throw new Error(`Pinecone Query Error: ${txt}`);
+  }
+  const data = await response.json();
+  return data.matches || [];
+}
+__name(queryPinecone, "queryPinecone");
+
+// src/retrieval/candidates/vector.ts
+async function vectorSearch(query, filter, topK, env2) {
+  if (!env2.OPENAI_API_KEY || !env2.PINECONE_API_KEY || !env2.PINECONE_INDEX_HOST) {
+    throw new Error("Missing API keys for vector search");
+  }
+  const embedding = await generateEmbedding(query, env2.OPENAI_API_KEY);
+  const matches = await queryPinecone(embedding, topK, filter, env2.PINECONE_API_KEY, env2.PINECONE_INDEX_HOST);
+  return matches.map((m) => ({
+    id: m.id,
+    score: m.score,
+    text: m.metadata?.text || "",
+    // Assumindo que salvamos o texto no metadata
+    metadata: m.metadata || {}
+  }));
+}
+__name(vectorSearch, "vectorSearch");
+
+// src/retrieval/index.ts
+async function retrieve(query, env2, options = {}) {
+  const topK = options.topK || 10;
+  const candidates = await vectorSearch(query, options.filter, topK, env2);
+  const results = candidates.map((c) => ({
+    text: c.text,
+    score: c.score,
+    source: {
+      type: c.metadata.event_type || "unknown",
+      title: c.metadata.title || "Untitled",
+      occurred_at: c.metadata.occurred_at ? new Date(c.metadata.occurred_at * 1e3).toISOString() : "unknown"
+    }
+  }));
+  return {
+    query,
+    results
+  };
+}
+__name(retrieve, "retrieve");
+
+// src/db/queries/stats.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function getSystemStats(client) {
+  const eventsResult = await client.query(
+    "SELECT COUNT(*) as count FROM memory_events"
+  );
+  const total_events = parseInt(eventsResult.rows[0]?.count || "0");
+  const chunksResult = await client.query(
+    "SELECT COUNT(*) as count FROM memory_chunks"
+  );
+  const total_chunks = parseInt(chunksResult.rows[0]?.count || "0");
+  const indexedResult = await client.query(
+    "SELECT COUNT(*) as count FROM memory_chunks WHERE indexed_at IS NOT NULL"
+  );
+  const indexed_chunks = parseInt(indexedResult.rows[0]?.count || "0");
+  const pending_chunks = total_chunks - indexed_chunks;
+  const eventsByTypeResult = await client.query(`
+    SELECT event_type, COUNT(*) as count
+    FROM memory_events
+    GROUP BY event_type
+    ORDER BY count DESC
+  `);
+  const events_by_type = {};
+  for (const row of eventsByTypeResult.rows) {
+    events_by_type[row.event_type] = parseInt(row.count);
+  }
+  const eventsLast24h = await client.query(`
+    SELECT COUNT(*) as count
+    FROM memory_events
+    WHERE created_at >= NOW() - INTERVAL '24 hours'
+  `);
+  const events_last_24h = parseInt(eventsLast24h.rows[0]?.count || "0");
+  const chunksLast24h = await client.query(`
+    SELECT COUNT(*) as count
+    FROM memory_chunks
+    WHERE created_at >= NOW() - INTERVAL '24 hours'
+  `);
+  const chunks_last_24h = parseInt(chunksLast24h.rows[0]?.count || "0");
+  const indexedLast24h = await client.query(`
+    SELECT COUNT(*) as count
+    FROM memory_chunks
+    WHERE indexed_at >= NOW() - INTERVAL '24 hours'
+  `);
+  const indexed_last_24h = parseInt(indexedLast24h.rows[0]?.count || "0");
+  return {
+    total_events,
+    total_chunks,
+    indexed_chunks,
+    pending_chunks,
+    events_by_type,
+    recent_activity: {
+      events_last_24h,
+      chunks_last_24h,
+      indexed_last_24h
+    }
+  };
+}
+__name(getSystemStats, "getSystemStats");
+async function getQuickStats(client) {
+  const result = await client.query(`
+    SELECT
+      (SELECT COUNT(*) FROM memory_events) as total_events,
+      (SELECT COUNT(*) FROM memory_chunks) as total_chunks,
+      (SELECT COUNT(*) FROM memory_chunks WHERE indexed_at IS NOT NULL) as indexed_chunks
+  `);
+  const row = result.rows[0];
+  return {
+    total_events: parseInt(row?.total_events || "0"),
+    total_chunks: parseInt(row?.total_chunks || "0"),
+    indexed_chunks: parseInt(row?.indexed_chunks || "0"),
+    pending_chunks: parseInt(row?.total_chunks || "0") - parseInt(row?.indexed_chunks || "0")
+  };
+}
+__name(getQuickStats, "getQuickStats");
+
 // src/index.ts
 var app = new Hono2();
-app.get("/health", (c) => c.text("OK"));
+app.use("/*", cors({
+  origin: ["http://localhost:3000", "http://localhost:3001"],
+  allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowHeaders: ["Content-Type", "Authorization"]
+}));
+app.get(
+  "/health",
+  (c) => c.json({ ok: true, service: "harper-worker", ts: Date.now() })
+);
 app.get("/test/chunking", handleChunkingTest);
 app.post("/admin/run", handleManualRun);
 app.post("/admin/chunk", async (c) => {
@@ -10417,13 +10695,57 @@ app.post("/admin/index", async (c) => {
     await runIndexingPipeline(c.env);
     return c.json({ status: "success", message: "Indexing batch completed" });
   } catch (e) {
-    console.error(e);
+    return c.json({ error: e.message }, 500);
+  }
+});
+app.get("/admin/stats", async (c) => {
+  const client = await getDbClient(c.env);
+  try {
+    const stats = await getSystemStats(client);
+    return c.json(stats);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  } finally {
+    await client.end();
+  }
+});
+app.get("/admin/stats/quick", async (c) => {
+  const client = await getDbClient(c.env);
+  try {
+    const stats = await getQuickStats(client);
+    return c.json(stats);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  } finally {
+    await client.end();
+  }
+});
+app.get("/admin/checkpoints", async (c) => {
+  const client = await getDbClient(c.env);
+  const workerName = c.req.query("worker") || c.env.WORKER_NAME || "canonizer-v1";
+  try {
+    const checkpoints = await getCheckpointsByWorker(client, workerName);
+    return c.json(checkpoints);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  } finally {
+    await client.end();
+  }
+});
+app.get("/search", async (c) => {
+  const query = c.req.query("q");
+  const companyId = c.req.query("company_id");
+  if (!query) return c.json({ error: 'Missing query param "q"' }, 400);
+  try {
+    const filter = companyId ? { company_id: companyId } : void 0;
+    const result = await retrieve(query, c.env, { filter });
+    return c.json(result);
+  } catch (e) {
     return c.json({ error: e.message }, 500);
   }
 });
 var src_default = {
   fetch: app.fetch,
-  // Cron Trigger (Sequência completa)
   async scheduled(event, env2, ctx) {
     ctx.waitUntil((async () => {
       console.log("Cron: 1. Canonizer");
@@ -10485,7 +10807,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env2, _ctx, middlewareCtx
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// .wrangler/tmp/bundle-W0Bk5J/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-4kHehc/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -10521,7 +10843,7 @@ function __facade_invoke__(request, env2, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// .wrangler/tmp/bundle-W0Bk5J/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-4kHehc/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;
