@@ -1,0 +1,96 @@
+{
+  "query": "michigan home pro action pending",
+  "results": [
+    {
+      "text": "Company=14068 | Type=company_snapshot | OccurredAt=2025-07-14T13:15:56.717Z | Source=companies:14068\n\nCompany: Michigan Home Pro's LLC\nStage: Submitted to Underwriter | Kanban: -\nPending: Provide decision on quote and clarify employer's liability requirement\nActor: Colin Hoppes\nDue: 2025-07-29T17:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Contractor  / General contractor consultant",
+      "score": 0.575122833,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Michigan Home Pro's LLC",
+        "occurred_at": "2025-07-14T13:15:56.000Z"
+      }
+    },
+    {
+      "text": "Company=14723 | Type=company_snapshot | OccurredAt=2025-07-21T13:15:09.833Z | Source=companies:14723\n\nCompany: SERENITY BEHAVIORAL HOME LLC\nStage: Quote Pitched | Kanban: -\nPending: Customer to make a decision on the quote and communicate acceptance or rejection to Harper Agent\nActor: Dharmendrasinh Chavda\nDue: 2025-07-30T15:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Home Health / -",
+      "score": 0.340644836,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — SERENITY BEHAVIORAL HOME LLC",
+        "occurred_at": "2025-07-21T13:15:09.000Z"
+      }
+    },
+    {
+      "text": "Company=13491 | Type=company_snapshot | OccurredAt=2025-07-02T14:05:06.498Z | Source=companies:13491\n\nCompany: Morningstar Protective Services LLC\nStage: Submitted to Underwriter | Kanban: -\nPending: Follow up with customer Robert White to obtain payroll estimates by service type for Morningstar Protective Services LLC and forward to underwriter Shannon Hurst at RT Specialty.\nActor: Shabaig Chatha\nDue: 2025-07-09T09:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Security / -",
+      "score": 0.335193634,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Morningstar Protective Services LLC",
+        "occurred_at": "2025-07-02T14:05:06.000Z"
+      }
+    },
+    {
+      "text": "Company=14092 | Type=company_snapshot | OccurredAt=2025-07-14T15:11:20.501Z | Source=companies:14092\n\nCompany: Route 86 Auto Sales LLC\nStage: Submitted to Underwriter | Kanban: -\nPending: Communicate declination to customer and discuss next steps regarding Florida driver's license or alternative options\nActor: Shabaig Chatha\nDue: 2025-07-22T09:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Garage General Liability  / -",
+      "score": 0.32100296,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Route 86 Auto Sales LLC ",
+        "occurred_at": "2025-07-14T15:11:20.000Z"
+      }
+    },
+    {
+      "text": "Company=14566 | Type=company_snapshot | OccurredAt=2025-07-19T13:29:31.981Z | Source=companies:14566\n\nCompany: All Day Comfort Senior Care LLC\nStage: Quote Pitched | Kanban: -\nPending: Provide loss runs or confirm no prior professional or general liability coverage\nActor: Victoria Cota\nDue: 2025-08-05T00:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Senior Home healthcare / does transportation",
+      "score": 0.310245514,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — All Day Comfort Senior Care LLC",
+        "occurred_at": "2025-07-19T13:29:31.000Z"
+      }
+    },
+    {
+      "text": "Company=14864 | Type=company_snapshot | OccurredAt=2025-07-22T02:41:14.233Z | Source=companies:14864\n\nCompany: Living Education Cottage School\nStage: Quote Pitched | Kanban: -\nPending: Perform final archiving and closure confirmation of the opportunity\nActor: Corey Harper\nDue: 2025-08-05T00:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Preschool / Preschool",
+      "score": 0.300842285,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Living Education Cottage School",
+        "occurred_at": "2025-07-22T02:41:14.000Z"
+      }
+    },
+    {
+      "text": "Company=15283 | Type=company_snapshot | OccurredAt=2025-07-28T13:30:48.457Z | Source=companies:15283\n\nCompany: Tech Innovations Inc gevg8smt\nStage: Lead Ingested | Kanban: -\nPending: Initiate first contact with customer\nActor: Harper Agent\nDue: 2025-07-29T17:00:00.000Z\nQA Status: not_assigned\nChecks: QC=No | Sub=No | Pitched=No\n[INSTANT QUOTE]\nIntake Notes:\n[]\nIndustry: Technology / Software Development",
+      "score": 0.297046661,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Tech Innovations Inc gevg8smt",
+        "occurred_at": "2025-07-28T13:30:48.000Z"
+      }
+    },
+    {
+      "text": "Company=15133 | Type=company_snapshot | OccurredAt=2025-07-24T21:31:21.764Z | Source=companies:15133\n\nCompany: Timothy Tan\nStage: Quote Pitched | Kanban: to_do\nPending: Make decision on presented insurance quote\nActor: Timothy Tan\nDue: 2025-07-26T14:09:00.000Z\nQA Status: not_assigned\nChecks: QC=No | Sub=No | Pitched=No\nIntake Notes:\n[]\nIndustry: Handy Man  / -",
+      "score": 0.294605255,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Timothy Tan ",
+        "occurred_at": "2025-07-24T21:31:21.000Z"
+      }
+    },
+    {
+      "text": "Company=14124 | Type=company_snapshot | OccurredAt=2025-07-14T17:03:49.717Z | Source=companies:14124\n\nCompany: Burning Leafs Cigar Lounge\nStage: Submitted to Underwriter | Kanban: -\nPending: Complete down payment for policy binding\nActor: Terri Harris\nDue: 2025-07-30T17:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: cigar lounge / cigar lounge",
+      "score": 0.293426543,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Burning Leafs Cigar Lounge",
+        "occurred_at": "2025-07-14T17:03:49.000Z"
+      }
+    },
+    {
+      "text": "Company=15053 | Type=company_snapshot | OccurredAt=2025-07-28T15:19:32.323Z | Source=companies:15053\n\nCompany: Clinton Auto LLC\nStage: Quote Pitched | Kanban: -\nPending: Clarify quote details and entity coverage to the customer\nActor: Shabaig Chatha\nDue: 2025-07-29T20:00:00.000Z\nQA Status: not_assigned\nChecks: QC=Yes | Sub=Yes | Pitched=No\nIntake Notes:\n[]\nIndustry: Car Dealership / -",
+      "score": 0.292976379,
+      "source": {
+        "type": "company_snapshot",
+        "title": "Company — Clinton Auto LLC",
+        "occurred_at": "2025-07-28T15:19:32.000Z"
+      }
+    }
+  ]
+}
+
