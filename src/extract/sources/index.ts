@@ -19,7 +19,7 @@ export const SOURCES: SourceDefinition[] = [
   },
   {
     tableName: 'phone_call_events',
-    realTableName: 'phone_call_events', // Or '"Phone_calls_events"' if case sensitive
+    realTableName: 'phone_call_events',
     cursorField: 'completed_at',
     mapper: mapPhoneCall
   },

@@ -7193,13 +7193,13 @@ var require_lib2 = __commonJS({
   }
 });
 
-// .wrangler/tmp/bundle-sWEIdo/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-W0Bk5J/middleware-loader.entry.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 
-// .wrangler/tmp/bundle-sWEIdo/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-W0Bk5J/middleware-insertion-facade.js
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
@@ -9792,7 +9792,6 @@ var SOURCES = [
   {
     tableName: "phone_call_events",
     realTableName: "phone_call_events",
-    // Or '"Phone_calls_events"' if case sensitive
     cursorField: "completed_at",
     mapper: mapPhoneCall
   },
@@ -10270,6 +10269,136 @@ async function runChunkingPipeline(env2) {
 }
 __name(runChunkingPipeline, "runChunkingPipeline");
 
+// src/pipelines/indexVectors.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+
+// src/embeddings/providers/openai.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function generateEmbedding(text, apiKey) {
+  const response = await fetch("https://api.openai.com/v1/embeddings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      input: text,
+      model: "text-embedding-3-large",
+      dimensions: 3072
+    })
+  });
+  if (!response.ok) {
+    const error3 = await response.text();
+    throw new Error(`OpenAI Error: ${error3}`);
+  }
+  const data = await response.json();
+  return data.data[0].embedding;
+}
+__name(generateEmbedding, "generateEmbedding");
+
+// src/vectorstore/pinecone/upsert.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function upsertToPinecone(vectors, apiKey, host) {
+  const response = await fetch(`${host}/vectors/upsert`, {
+    method: "POST",
+    headers: {
+      "Api-Key": apiKey,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ vectors })
+  });
+  if (!response.ok) {
+    const error3 = await response.text();
+    throw new Error(`Pinecone Error: ${error3}`);
+  }
+  return await response.json();
+}
+__name(upsertToPinecone, "upsertToPinecone");
+
+// src/pipelines/indexVectors.ts
+function sanitizeMetadata(meta) {
+  const clean = {};
+  for (const [key, val] of Object.entries(meta)) {
+    if (val === null || val === void 0) {
+      clean[key] = "";
+    } else if (typeof val === "object" && !Array.isArray(val)) {
+      clean[key] = JSON.stringify(val);
+    } else {
+      clean[key] = val;
+    }
+  }
+  return clean;
+}
+__name(sanitizeMetadata, "sanitizeMetadata");
+async function runIndexingPipeline(env2) {
+  if (!env2.OPENAI_API_KEY || !env2.PINECONE_API_KEY || !env2.PINECONE_INDEX_HOST) {
+    console.error("Missing API keys for indexing. Skipping...");
+    return;
+  }
+  const client = await getDbClient(env2);
+  try {
+    const res = await client.query(`
+      SELECT 
+        c.*, 
+        e.metadata as event_metadata, 
+        e.company_id,
+        e.event_type,
+        e.occurred_at,
+        e.title
+      FROM memory_chunks c
+      JOIN memory_events e ON c.event_id = e.id
+      WHERE c.indexed_at IS NULL
+      LIMIT 20
+    `);
+    if (res.rows.length === 0) {
+      console.log("No chunks to index.");
+      return;
+    }
+    console.log(`Indexing ${res.rows.length} chunks...`);
+    for (const row of res.rows) {
+      const vector = await generateEmbedding(row.chunk_text, env2.OPENAI_API_KEY);
+      const dateVal = row.occurred_at ? Math.floor(new Date(row.occurred_at).getTime() / 1e3) : null;
+      const rawMetadata = {
+        ...row.event_metadata,
+        company_id: row.company_id || "",
+        event_type: row.event_type,
+        occurred_at: dateVal,
+        // Se for null, o sanitizer vai lidar
+        title: row.title,
+        chunk_index: row.chunk_index,
+        event_id: String(row.event_id),
+        text: row.chunk_text
+      };
+      const safeMetadata = sanitizeMetadata(rawMetadata);
+      await upsertToPinecone([{
+        id: row.pinecone_id,
+        values: vector,
+        metadata: safeMetadata
+      }], env2.PINECONE_API_KEY, env2.PINECONE_INDEX_HOST);
+      await client.query(
+        `UPDATE memory_chunks SET indexed_at = NOW() WHERE id = $1`,
+        [row.id]
+      );
+    }
+    console.log("Indexing completed.");
+  } catch (e) {
+    console.error(`Indexing Error: ${e.message}`);
+    throw e;
+  } finally {
+    await client.end();
+  }
+}
+__name(runIndexingPipeline, "runIndexingPipeline");
+
 // src/index.ts
 var app = new Hono2();
 app.get("/health", (c) => c.text("OK"));
@@ -10283,15 +10412,26 @@ app.post("/admin/chunk", async (c) => {
     return c.json({ error: e.message }, 500);
   }
 });
+app.post("/admin/index", async (c) => {
+  try {
+    await runIndexingPipeline(c.env);
+    return c.json({ status: "success", message: "Indexing batch completed" });
+  } catch (e) {
+    console.error(e);
+    return c.json({ error: e.message }, 500);
+  }
+});
 var src_default = {
   fetch: app.fetch,
-  // O Cron roda tudo em sequência
+  // Cron Trigger (Sequência completa)
   async scheduled(event, env2, ctx) {
     ctx.waitUntil((async () => {
-      console.log("Cron started: Canonizer");
+      console.log("Cron: 1. Canonizer");
       await runCanonizerPipeline(env2);
-      console.log("Cron started: Chunker");
+      console.log("Cron: 2. Chunker");
       await runChunkingPipeline(env2);
+      console.log("Cron: 3. Indexer");
+      await runIndexingPipeline(env2);
     })());
   }
 };
@@ -10345,7 +10485,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env2, _ctx, middlewareCtx
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// .wrangler/tmp/bundle-sWEIdo/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-W0Bk5J/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -10381,7 +10521,7 @@ function __facade_invoke__(request, env2, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// .wrangler/tmp/bundle-sWEIdo/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-W0Bk5J/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;
