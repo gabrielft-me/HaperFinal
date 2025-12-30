@@ -69,7 +69,7 @@ export async function retrieve(
     metadata: { ...match.metadata, pinecone_id: match.id }
   }));
 
-  // 3. Re-rank (Cross Encoder) - Mandatory
+  // 3. Re-rank (Cross Encoder)
   const t2 = Date.now();
   sourceNodes = await rerankResults(query, sourceNodes, 10, env.COHERE_API_KEY);
   trace.latency_rerank_ms = Date.now() - t2;
@@ -83,7 +83,7 @@ export async function retrieve(
       text_preview: node.text.substring(0, 50) + "...",
       semantic_score: node.score,
       vector_score: node.metadata?.vector_score || 0,
-      rank_change: newIndex - originalIndex // Ex: Se era o 40º e virou 1º => 0 - 39 = -39 (Subiu muito)
+      rank_change: newIndex - originalIndex // Negative means it moved up, positive means it moved down
     };
   });
 
@@ -95,7 +95,7 @@ export async function retrieve(
   const response = await generateAnswer(context, query, env.OPENAI_API_KEY);
   trace.latency_llm_ms = Date.now() - t3;
 
-  // Log Estruturado para Observabilidade (Datadog/Cloudflare Logs)
+  // Log for future self evaluation
   console.log(JSON.stringify({
     event: "retrieval_eval",
     query: query,

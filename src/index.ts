@@ -9,6 +9,7 @@ import { retrieve } from './retrieval';
 import { getDbClient } from './db/client';
 import { getQuickStats, getSystemStats } from './db/queries/stats';
 import { getCheckpointsByWorker } from './db/queries/checkpoints';
+import { handleChat } from './chat/handler';
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -96,6 +97,9 @@ app.get('/search', async (c) => {
     return c.json({ error: e.message }, 500);
   }
 });
+
+// Chat endpoint
+app.post('/chat', handleChat);
 
 export default {
   fetch: async (request: Request, env: Bindings, ctx: ExecutionContext) => {

@@ -7193,13 +7193,13 @@ var require_lib2 = __commonJS({
   }
 });
 
-// .wrangler/tmp/bundle-9FNNOG/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-KqW6Vu/middleware-loader.entry.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 
-// .wrangler/tmp/bundle-9FNNOG/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-KqW6Vu/middleware-insertion-facade.js
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
@@ -10610,12 +10610,11 @@ async function rerankResults(query, nodes, topN, apiKey) {
       },
       body: JSON.stringify({
         model: "rerank-english-v3.0",
-        // Ou 'rerank-multilingual-v3.0' se suportar PT-BR
         query,
         documents,
         top_n: topN,
         return_documents: false
-        // Retorna apenas índices para economizar banda
+        // Return only indices to save bandwidth
       })
     });
     if (!response.ok) {
@@ -10630,13 +10629,13 @@ async function rerankResults(query, nodes, topN, apiKey) {
         vector_score: originalNode.score,
         // Score original (Cosine Similarity)
         rerank_index: res.index
-        // Posição original na lista do Pinecone
+        // Original position in the Pinecone list
       };
       return {
         text: originalNode.text,
         metadata: enrichedMetadata,
         score: res.relevance_score
-        // Atualiza o score com a relevância semântica real
+        // Update the score with the real semantic relevance
       };
     });
     return reranked;
@@ -10685,7 +10684,7 @@ async function retrieve(query, env2, options) {
       semantic_score: node.score,
       vector_score: node.metadata?.vector_score || 0,
       rank_change: newIndex - originalIndex
-      // Ex: Se era o 40º e virou 1º => 0 - 39 = -39 (Subiu muito)
+      // Negative means it moved up, positive means it moved down
     };
   });
   const context2 = sourceNodes.map((node) => node.text).join("\n\n---\n\n");
@@ -10785,6 +10784,35 @@ async function getQuickStats(client) {
 }
 __name(getQuickStats, "getQuickStats");
 
+// src/chat/handler.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function handleChat(c) {
+  try {
+    const body = await c.req.json();
+    const { message } = body;
+    if (!message || typeof message !== "string") {
+      return c.json({ error: "Message is required" }, 400);
+    }
+    const result = await retrieve(message, c.env);
+    const sources = result.sourceNodes.slice(0, 3).map((node) => ({
+      title: node.metadata?.title || "Untitled",
+      type: node.metadata?.event_type || "Unknown",
+      score: node.score
+    }));
+    return c.json({
+      answer: result.response,
+      sources
+    });
+  } catch (e) {
+    console.error("Chat error:", e);
+    return c.json({ error: e.message }, 500);
+  }
+}
+__name(handleChat, "handleChat");
+
 // src/index.ts
 var app = new Hono2();
 app.use("/*", cors({
@@ -10860,6 +10888,7 @@ app.get("/search", async (c) => {
     return c.json({ error: e.message }, 500);
   }
 });
+app.post("/chat", handleChat);
 var src_default = {
   fetch: /* @__PURE__ */ __name(async (request, env2, ctx) => {
     return app.fetch(request, env2, ctx);
@@ -10925,7 +10954,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env2, _ctx, middlewareCtx
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// .wrangler/tmp/bundle-9FNNOG/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-KqW6Vu/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -10961,7 +10990,7 @@ function __facade_invoke__(request, env2, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// .wrangler/tmp/bundle-9FNNOG/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-KqW6Vu/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;

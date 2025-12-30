@@ -201,3 +201,31 @@ export async function getCheckpoints(workerName?: string): Promise<CheckpointRow
 
   return response.json();
 }
+
+export interface ChatResponse {
+  answer: string;
+  sources?: Array<{
+    title: string;
+    type: string;
+    score: number;
+  }>;
+}
+
+/**
+ * Send a chat message and get AI response
+ */
+export async function sendChatMessage(message: string): Promise<ChatResponse> {
+  const response = await fetch(`${API_BASE_URL}/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ message }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Chat request failed: ${response.statusText}`);
+  }
+
+  return response.json();
+}

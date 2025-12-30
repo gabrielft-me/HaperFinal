@@ -10,4 +10,4 @@ enabled = true
 [[hyperdrive]]
 binding = "HYPERDRIVE"
 id = "INSERT_YOUR_HYPERDRIVE_ID_HERE"
-localConnectionString = "postgres://postgres:pass@localhost:5432/mydb" # Descomente para testes locais
+localConnectionString = "postgres://postgres:pass@127.0.0.1:5432/mydb"
