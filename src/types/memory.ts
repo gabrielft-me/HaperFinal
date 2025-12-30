@@ -61,4 +61,6 @@ export type Bindings = {
 
   PINECONE_INDEX_HOST?: string; // O host do seu índice (ex: https://seu-index.pinecone.io)
 
+  COHERE_API_KEY?: string; // Para re-ranking (Cross Encoder)
+
 };

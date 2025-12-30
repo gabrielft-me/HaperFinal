@@ -1,49 +1,59 @@
 import { Bindings } from '../types/memory';
-import { vectorSearch } from './candidates/vector';
-
-export type RetrievalOptions = {
-  topK?: number;
-  filter?: Record<string, any>; // Filtros explícitos (ex: { company_id: "123" })
-};
+import { generateEmbedding } from '../embeddings/providers/openai';
+import { queryPinecone } from '../vectorstore/pinecone/query';
+import { generateAnswer } from '../utils/openai';
+import { rerankResults } from './rerank';
 
 export type RetrievalResult = {
   query: string;
-  results: {
-    text: string;
-    score: number;
-    source: {
-      type: string;
-      title: string;
-      occurred_at: string;
-    };
-  }[];
+  response: string;
+  sourceNodes: any[];
+};
+
+export type RetrieveOptions = {
+  filter?: Record<string, any>;
 };
 
 export async function retrieve(
   query: string, 
-  env: Bindings, 
-  options: RetrievalOptions = {}
+  env: Bindings,
+  options?: RetrieveOptions
 ): Promise<RetrievalResult> {
-  const topK = options.topK || 10;
   
-  // 1. Busca Vetorial (Simples por enquanto)
-  const candidates = await vectorSearch(query, options.filter, topK, env);
+  if (!env.OPENAI_API_KEY || !env.PINECONE_API_KEY || !env.PINECONE_INDEX_HOST || !env.COHERE_API_KEY) {
+    throw new Error("Missing API Keys for retrieval (OpenAI, Pinecone or Cohere)");
+  }
 
-  // 2. Montagem da Resposta (Transforma candidates em formato limpo)
-  const results = candidates.map(c => ({
-    text: c.text,
-    score: c.score,
-    source: {
-      type: c.metadata.event_type || 'unknown',
-      title: c.metadata.title || 'Untitled',
-      occurred_at: c.metadata.occurred_at 
-        ? new Date(c.metadata.occurred_at * 1000).toISOString() 
-        : 'unknown'
-    }
+  // 1. Generate Embedding
+  const vector = await generateEmbedding(query, env.OPENAI_API_KEY);
+
+  // 2. Query Pinecone (Broad Search: Top 50)
+  const matches = await queryPinecone(
+    vector, 
+    50, 
+    options?.filter, 
+    env.PINECONE_API_KEY, 
+    env.PINECONE_INDEX_HOST
+  );
+
+  let sourceNodes = matches.map(match => ({
+    text: match.metadata?.text || '',
+    score: match.score,
+    metadata: match.metadata
   }));
+
+  // 3. Re-rank (Cross Encoder) - Mandatory
+  sourceNodes = await rerankResults(query, sourceNodes, 10, env.COHERE_API_KEY);
+
+  // 4. Construct Context
+  const context = sourceNodes.map(node => node.text).join("\n\n---\n\n");
+
+  // 5. Generate Answer
+  const response = await generateAnswer(context, query, env.OPENAI_API_KEY);
 
   return {
     query,
-    results
+    response,
+    sourceNodes
   };
 }

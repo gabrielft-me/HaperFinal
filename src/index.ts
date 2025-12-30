@@ -98,9 +98,12 @@ app.get('/search', async (c) => {
 });
 
 export default {
-  fetch: app.fetch,
+  fetch: async (request: Request, env: Bindings, ctx: ExecutionContext) => {
+    return app.fetch(request, env, ctx);
+  },
   async scheduled(event: ScheduledEvent, env: Bindings, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
+
       console.log("Cron: 1. Canonizer");
       await runCanonizerPipeline(env);
       console.log("Cron: 2. Chunker");

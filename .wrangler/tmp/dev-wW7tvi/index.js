@@ -7193,13 +7193,13 @@ var require_lib2 = __commonJS({
   }
 });
 
-// .wrangler/tmp/bundle-4kHehc/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-9FNNOG/middleware-loader.entry.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 
-// .wrangler/tmp/bundle-4kHehc/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-9FNNOG/middleware-insertion-facade.js
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
@@ -10517,12 +10517,6 @@ init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 
-// src/retrieval/candidates/vector.ts
-init_modules_watch_stub();
-init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
-init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
-init_performance2();
-
 // src/vectorstore/pinecone/query.ts
 init_modules_watch_stub();
 init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
@@ -10554,39 +10548,114 @@ async function queryPinecone(vector, topK, filter, apiKey, host) {
 }
 __name(queryPinecone, "queryPinecone");
 
-// src/retrieval/candidates/vector.ts
-async function vectorSearch(query, filter, topK, env2) {
-  if (!env2.OPENAI_API_KEY || !env2.PINECONE_API_KEY || !env2.PINECONE_INDEX_HOST) {
-    throw new Error("Missing API keys for vector search");
+// src/utils/openai.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function generateAnswer(context2, query, apiKey) {
+  const messages = [
+    { role: "system", content: "You are a helpful assistant. Answer the user query based only on the provided context. If the answer is not in the context, say you do not know." },
+    { role: "user", content: `Context:
+${context2}
+
+Query: ${query}` }
+  ];
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model: "gpt-4o-mini",
+      messages,
+      temperature: 0.1
+    })
+  });
+  if (!response.ok) {
+    const error3 = await response.text();
+    throw new Error(`OpenAI Chat Error: ${error3}`);
   }
-  const embedding = await generateEmbedding(query, env2.OPENAI_API_KEY);
-  const matches = await queryPinecone(embedding, topK, filter, env2.PINECONE_API_KEY, env2.PINECONE_INDEX_HOST);
-  return matches.map((m) => ({
-    id: m.id,
-    score: m.score,
-    text: m.metadata?.text || "",
-    // Assumindo que salvamos o texto no metadata
-    metadata: m.metadata || {}
-  }));
+  const data = await response.json();
+  return data.choices[0].message.content;
 }
-__name(vectorSearch, "vectorSearch");
+__name(generateAnswer, "generateAnswer");
+
+// src/retrieval/rerank.ts
+init_modules_watch_stub();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_process();
+init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
+init_performance2();
+async function rerankResults(query, nodes, topN, apiKey) {
+  if (!apiKey || nodes.length === 0) {
+    return nodes.slice(0, topN);
+  }
+  try {
+    const documents = nodes.map((node) => node.text);
+    const response = await fetch("https://api.cohere.ai/v1/rerank", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Request-Source": "harper-worker"
+      },
+      body: JSON.stringify({
+        model: "rerank-english-v3.0",
+        // Ou 'rerank-multilingual-v3.0' se suportar PT-BR
+        query,
+        documents,
+        top_n: topN,
+        return_documents: false
+        // Retorna apenas índices para economizar banda
+      })
+    });
+    if (!response.ok) {
+      console.warn(`Cohere Rerank Warning: ${await response.text()}`);
+      return nodes.slice(0, topN);
+    }
+    const data = await response.json();
+    const reranked = data.results.map((res) => {
+      const originalNode = nodes[res.index];
+      return {
+        ...originalNode,
+        score: res.relevance_score
+        // Atualiza o score com a relevância semântica real
+      };
+    });
+    return reranked;
+  } catch (e) {
+    console.error("Rerank failed, using original order:", e);
+    return nodes.slice(0, topN);
+  }
+}
+__name(rerankResults, "rerankResults");
 
 // src/retrieval/index.ts
-async function retrieve(query, env2, options = {}) {
-  const topK = options.topK || 10;
-  const candidates = await vectorSearch(query, options.filter, topK, env2);
-  const results = candidates.map((c) => ({
-    text: c.text,
-    score: c.score,
-    source: {
-      type: c.metadata.event_type || "unknown",
-      title: c.metadata.title || "Untitled",
-      occurred_at: c.metadata.occurred_at ? new Date(c.metadata.occurred_at * 1e3).toISOString() : "unknown"
-    }
+async function retrieve(query, env2, options) {
+  if (!env2.OPENAI_API_KEY || !env2.PINECONE_API_KEY || !env2.PINECONE_INDEX_HOST || !env2.COHERE_API_KEY) {
+    throw new Error("Missing API Keys for retrieval (OpenAI, Pinecone or Cohere)");
+  }
+  const vector = await generateEmbedding(query, env2.OPENAI_API_KEY);
+  const matches = await queryPinecone(
+    vector,
+    50,
+    options?.filter,
+    env2.PINECONE_API_KEY,
+    env2.PINECONE_INDEX_HOST
+  );
+  let sourceNodes = matches.map((match2) => ({
+    text: match2.metadata?.text || "",
+    score: match2.score,
+    metadata: match2.metadata
   }));
+  sourceNodes = await rerankResults(query, sourceNodes, 10, env2.COHERE_API_KEY);
+  const context2 = sourceNodes.map((node) => node.text).join("\n\n---\n\n");
+  const response = await generateAnswer(context2, query, env2.OPENAI_API_KEY);
   return {
     query,
-    results
+    response,
+    sourceNodes
   };
 }
 __name(retrieve, "retrieve");
@@ -10745,7 +10814,9 @@ app.get("/search", async (c) => {
   }
 });
 var src_default = {
-  fetch: app.fetch,
+  fetch: /* @__PURE__ */ __name(async (request, env2, ctx) => {
+    return app.fetch(request, env2, ctx);
+  }, "fetch"),
   async scheduled(event, env2, ctx) {
     ctx.waitUntil((async () => {
       console.log("Cron: 1. Canonizer");
@@ -10807,7 +10878,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env2, _ctx, middlewareCtx
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// .wrangler/tmp/bundle-4kHehc/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-9FNNOG/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -10843,7 +10914,7 @@ function __facade_invoke__(request, env2, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// .wrangler/tmp/bundle-4kHehc/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-9FNNOG/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;
