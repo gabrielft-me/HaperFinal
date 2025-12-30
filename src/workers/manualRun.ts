@@ -6,11 +6,15 @@ import { chunkEvent } from '../chunking';
 
 export async function handleManualRun(c: Context<{ Bindings: Bindings }>) {
   try {
-    await runCanonizerPipeline(c.env);
-    return c.json({ status: 'success', message: 'Batch processing completed' });
+    const processed = await runCanonizerPipeline(c.env);
+    return c.json({
+      success: true,
+      message: 'Canonizer pipeline completed successfully',
+      processed
+    });
   } catch (e: any) {
     console.error(e);
-    return c.json({ status: 'error', error: e.message }, 500);
+    return c.json({ success: false, message: e.message }, 500);
   }
 }
 

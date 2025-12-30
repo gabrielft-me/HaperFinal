@@ -9697,7 +9697,7 @@ async function processSourceTable(client, workerName, source, batchSize) {
   const res = await client.query(query, [cursor.ts, cursor.id, batchSize]);
   if (res.rows.length === 0) {
     console.log(`No new rows for ${source.tableName}.`);
-    return;
+    return 0;
   }
   let maxTs = cursor.ts;
   let maxId = cursor.id;
@@ -9714,6 +9714,7 @@ async function processSourceTable(client, workerName, source, batchSize) {
   }
   await setCheckpoint(client, workerName, source.tableName, { ts: maxTs, id: maxId });
   console.log(`Processed ${processedCount} rows for ${source.tableName}. New cursor: ${maxTs} / ID: ${maxId}`);
+  return processedCount;
 }
 __name(processSourceTable, "processSourceTable");
 
@@ -9920,13 +9921,16 @@ async function runCanonizerPipeline(env2) {
   const client = await getDbClient(env2);
   const workerName = env2.WORKER_NAME || "canonizer-v1";
   const batchSize = parseInt(env2.BATCH_SIZE || "100");
+  let totalProcessed = 0;
   try {
     for (const source of SOURCES) {
-      await processSourceTable(client, workerName, source, batchSize);
+      const processed = await processSourceTable(client, workerName, source, batchSize);
+      totalProcessed += processed;
     }
   } finally {
     await client.end();
   }
+  return totalProcessed;
 }
 __name(runCanonizerPipeline, "runCanonizerPipeline");
 
@@ -10252,11 +10256,15 @@ __name(chunkEvent, "chunkEvent");
 // src/workers/manualRun.ts
 async function handleManualRun(c) {
   try {
-    await runCanonizerPipeline(c.env);
-    return c.json({ status: "success", message: "Batch processing completed" });
+    const processed = await runCanonizerPipeline(c.env);
+    return c.json({
+      success: true,
+      message: "Canonizer pipeline completed successfully",
+      processed
+    });
   } catch (e) {
     console.error(e);
-    return c.json({ status: "error", error: e.message }, 500);
+    return c.json({ success: false, message: e.message }, 500);
   }
 }
 __name(handleManualRun, "handleManualRun");
@@ -10469,7 +10477,7 @@ async function runIndexingPipeline(env2) {
       FROM memory_chunks c
       JOIN memory_events e ON c.event_id = e.id
       WHERE c.indexed_at IS NULL
-      LIMIT 20
+      LIMIT 100
     `);
     if (res.rows.length === 0) {
       console.log("No chunks to index.");
@@ -10555,7 +10563,7 @@ init_virtual_unenv_global_polyfill_cloudflare_unenv_preset_node_console();
 init_performance2();
 async function generateAnswer(context2, query, apiKey) {
   const messages = [
-    { role: "system", content: "You are a helpful assistant. Answer the user query based only on the provided context. If the answer is not in the context, say you do not know." },
+    { role: "system", content: 'You are a helpful assistant. Consider the chunks sent to you as a source of truth. Answer the user query based only on the provided context, reorganize the text to be readable and concise. Remove all "\n","\n1","\n2",etc. from the answer. The answer has to be decive to help the user to take imediate action. If the answer is not in the context, say you do not know.' },
     { role: "user", content: `Context:
 ${context2}
 
@@ -10617,8 +10625,16 @@ async function rerankResults(query, nodes, topN, apiKey) {
     const data = await response.json();
     const reranked = data.results.map((res) => {
       const originalNode = nodes[res.index];
+      const enrichedMetadata = {
+        ...originalNode.metadata,
+        vector_score: originalNode.score,
+        // Score original (Cosine Similarity)
+        rerank_index: res.index
+        // Posição original na lista do Pinecone
+      };
       return {
-        ...originalNode,
+        text: originalNode.text,
+        metadata: enrichedMetadata,
         score: res.relevance_score
         // Atualiza o score com a relevância semântica real
       };
@@ -10633,10 +10649,15 @@ __name(rerankResults, "rerankResults");
 
 // src/retrieval/index.ts
 async function retrieve(query, env2, options) {
+  const startTotal = Date.now();
+  const trace3 = {};
   if (!env2.OPENAI_API_KEY || !env2.PINECONE_API_KEY || !env2.PINECONE_INDEX_HOST || !env2.COHERE_API_KEY) {
     throw new Error("Missing API Keys for retrieval (OpenAI, Pinecone or Cohere)");
   }
+  const t0 = Date.now();
   const vector = await generateEmbedding(query, env2.OPENAI_API_KEY);
+  trace3.latency_embedding_ms = Date.now() - t0;
+  const t1 = Date.now();
   const matches = await queryPinecone(
     vector,
     50,
@@ -10644,18 +10665,44 @@ async function retrieve(query, env2, options) {
     env2.PINECONE_API_KEY,
     env2.PINECONE_INDEX_HOST
   );
+  trace3.latency_pinecone_ms = Date.now() - t1;
+  trace3.step_1_retrieval_count = matches.length;
+  trace3.pre_rerank_top_5_ids = matches.slice(0, 5).map((m) => m.id);
   let sourceNodes = matches.map((match2) => ({
     text: match2.metadata?.text || "",
     score: match2.score,
-    metadata: match2.metadata
+    metadata: { ...match2.metadata, pinecone_id: match2.id }
   }));
+  const t2 = Date.now();
   sourceNodes = await rerankResults(query, sourceNodes, 10, env2.COHERE_API_KEY);
+  trace3.latency_rerank_ms = Date.now() - t2;
+  trace3.step_2_rerank_count = sourceNodes.length;
+  trace3.post_rerank_top_5 = sourceNodes.slice(0, 5).map((node, newIndex) => {
+    const originalIndex = node.metadata?.rerank_index ?? -1;
+    return {
+      id: node.metadata?.pinecone_id,
+      text_preview: node.text.substring(0, 50) + "...",
+      semantic_score: node.score,
+      vector_score: node.metadata?.vector_score || 0,
+      rank_change: newIndex - originalIndex
+      // Ex: Se era o 40º e virou 1º => 0 - 39 = -39 (Subiu muito)
+    };
+  });
   const context2 = sourceNodes.map((node) => node.text).join("\n\n---\n\n");
+  const t3 = Date.now();
   const response = await generateAnswer(context2, query, env2.OPENAI_API_KEY);
+  trace3.latency_llm_ms = Date.now() - t3;
+  console.log(JSON.stringify({
+    event: "retrieval_eval",
+    query,
+    trace: trace3,
+    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+  }));
   return {
     query,
     response,
-    sourceNodes
+    sourceNodes,
+    trace: trace3
   };
 }
 __name(retrieve, "retrieve");
@@ -10754,17 +10801,17 @@ app.post("/admin/run", handleManualRun);
 app.post("/admin/chunk", async (c) => {
   try {
     await runChunkingPipeline(c.env);
-    return c.json({ status: "success", message: "Chunking completed" });
+    return c.json({ success: true, message: "Chunking pipeline completed successfully" });
   } catch (e) {
-    return c.json({ error: e.message }, 500);
+    return c.json({ success: false, message: e.message }, 500);
   }
 });
 app.post("/admin/index", async (c) => {
   try {
     await runIndexingPipeline(c.env);
-    return c.json({ status: "success", message: "Indexing batch completed" });
+    return c.json({ success: true, message: "Indexing pipeline completed successfully" });
   } catch (e) {
-    return c.json({ error: e.message }, 500);
+    return c.json({ success: false, message: e.message }, 500);
   }
 });
 app.get("/admin/stats", async (c) => {

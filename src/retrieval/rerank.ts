@@ -44,8 +44,17 @@ export async function rerankResults(
     // Mapeia os resultados do Cohere de volta para os nós originais
     const reranked: ScoredNode[] = data.results.map((res: any) => {
       const originalNode = nodes[res.index];
+      
+      // Preserva o score original do Pinecone para comparação (Eval)
+      const enrichedMetadata = {
+        ...originalNode.metadata,
+        vector_score: originalNode.score, // Score original (Cosine Similarity)
+        rerank_index: res.index           // Posição original na lista do Pinecone
+      };
+
       return {
-        ...originalNode,
+        text: originalNode.text,
+        metadata: enrichedMetadata,
         score: res.relevance_score // Atualiza o score com a relevância semântica real
       };
     });

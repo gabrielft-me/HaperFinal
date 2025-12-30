@@ -45,7 +45,7 @@ export async function runIndexingPipeline(env: Bindings) {
       FROM memory_chunks c
       JOIN memory_events e ON c.event_id = e.id
       WHERE c.indexed_at IS NULL
-      LIMIT 20
+      LIMIT 100
     `);
 
     if (res.rows.length === 0) {

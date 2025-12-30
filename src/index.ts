@@ -28,18 +28,18 @@ app.post('/admin/run', handleManualRun);
 app.post('/admin/chunk', async (c) => {
   try {
     await runChunkingPipeline(c.env);
-    return c.json({ status: 'success', message: 'Chunking completed' });
+    return c.json({ success: true, message: 'Chunking pipeline completed successfully' });
   } catch (e: any) {
-    return c.json({ error: e.message }, 500);
+    return c.json({ success: false, message: e.message }, 500);
   }
 });
 
 app.post('/admin/index', async (c) => {
   try {
     await runIndexingPipeline(c.env);
-    return c.json({ status: 'success', message: 'Indexing batch completed' });
+    return c.json({ success: true, message: 'Indexing pipeline completed successfully' });
   } catch (e: any) {
-    return c.json({ error: e.message }, 500);
+    return c.json({ success: false, message: e.message }, 500);
   }
 });
 

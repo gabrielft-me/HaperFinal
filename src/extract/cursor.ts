@@ -17,7 +17,7 @@ export async function processSourceTable(
   workerName: string,
   source: SourceDefinition,
   batchSize: number
-) {
+): Promise<number> {
   console.log(`Processing ${source.tableName}...`);
 
   // 1. Get Checkpoint (Composite: Time + ID)
@@ -42,7 +42,7 @@ export async function processSourceTable(
 
   if (res.rows.length === 0) {
     console.log(`No new rows for ${source.tableName}.`);
-    return;
+    return 0;
   }
 
   let maxTs = cursor.ts;
@@ -73,4 +73,6 @@ export async function processSourceTable(
   // 4. Save Checkpoint
   await setCheckpoint(client, workerName, source.tableName, { ts: maxTs, id: maxId });
   console.log(`Processed ${processedCount} rows for ${source.tableName}. New cursor: ${maxTs} / ID: ${maxId}`);
+
+  return processedCount;
 }
